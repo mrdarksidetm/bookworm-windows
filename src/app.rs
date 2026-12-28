@@ -123,7 +123,11 @@ enum UpdateState {
     Idle,
     Checking,
     Available(UpdateInfo),
-    Downloading(String),
+    Downloading {
+        version: String,
+        downloaded: u64,
+        total: u64,
+    },
 }
 
 pub struct BookwormApp {
@@ -202,7 +206,7 @@ impl BookwormApp {
     fn trigger_update_check(&mut self, ctx: &egui::Context, manual: bool) {
         if matches!(
             self.update_state,
-            UpdateState::Checking | UpdateState::Downloading(_)
+            UpdateState::Checking | UpdateState::Downloading { .. }
         ) {
             return;
         }
@@ -225,6 +229,17 @@ impl BookwormApp {
                 UpdateEvent::Available(info) => {
                     self.status = format!("Update available: v{}", info.version);
                     self.update_state = UpdateState::Available(info);
+                }
+                UpdateEvent::Progress { downloaded, total } => {
+                    if let UpdateState::Downloading {
+                        downloaded: d,
+                        total: t,
+                        ..
+                    } = &mut self.update_state
+                    {
+                        *d = downloaded;
+                        *t = total;
+                    }
                 }
                 UpdateEvent::Downloaded(msi_path) => {
                     self.update_state = UpdateState::Idle;
@@ -630,15 +645,42 @@ impl BookwormApp {
                     });
                 });
             }
-            UpdateState::Downloading(ver) => {
+            UpdateState::Downloading {
+                version,
+                downloaded,
+                total,
+            } => {
+                let ver = version.clone();
+                let dl = *downloaded;
+                let tot = *total;
                 egui::TopBottomPanel::top("update_banner").show(ctx, |ui| {
-                    ui.label(format!("Downloading Bookworm v{ver} installer..."));
+                    ui.horizontal(|ui| {
+                        let dl_mb = dl as f64 / (1024.0 * 1024.0);
+                        if tot > 0 {
+                            let tot_mb = tot as f64 / (1024.0 * 1024.0);
+                            let frac = (dl as f32 / tot as f32).clamp(0.0, 1.0);
+                            ui.add(
+                                egui::ProgressBar::new(frac)
+                                    .desired_width(280.0)
+                                    .text(format!(
+                                        "Downloading v{ver}: {dl_mb:.1} / {tot_mb:.1} MB ({:.0}%)",
+                                        frac * 100.0
+                                    )),
+                            );
+                        } else {
+                            ui.label(format!("Downloading Bookworm v{ver}: {dl_mb:.1} MB..."));
+                        }
+                    });
                 });
             }
             _ => {}
         }
         if let Some(info) = start_download {
-            self.update_state = UpdateState::Downloading(info.version.clone());
+            self.update_state = UpdateState::Downloading {
+                version: info.version.clone(),
+                downloaded: 0,
+                total: 0,
+            };
             self.status = format!("Downloading v{}...", info.version);
             download_msi_async(info, self.update_tx.clone(), ctx.clone());
         }

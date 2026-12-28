@@ -23,6 +23,7 @@ pub struct UpdateInfo {
 pub enum UpdateEvent {
     UpToDate,
     Available(UpdateInfo),
+    Progress { downloaded: u64, total: u64 },
     Downloaded(PathBuf),
     Error(String),
 }
@@ -57,7 +58,7 @@ pub fn download_msi_async(
     ctx: eframe::egui::Context,
 ) {
     thread::spawn(move || {
-        let res = download_msi(&info);
+        let res = download_msi(&info, &tx, &ctx);
         let _ = tx.send(res);
         ctx.request_repaint();
     });
@@ -105,7 +106,13 @@ fn fetch_latest_update(current_version: &str) -> UpdateEvent {
     })
 }
 
-fn download_msi(info: &UpdateInfo) -> UpdateEvent {
+fn download_msi(
+    info: &UpdateInfo,
+    tx: &Sender<UpdateEvent>,
+    ctx: &eframe::egui::Context,
+) -> UpdateEvent {
+    use std::io::Read as _;
+
     if !info.download_url.starts_with("https://") {
         return UpdateEvent::Error("Refusing non-HTTPS update URL".to_string());
     }
@@ -118,9 +125,33 @@ fn download_msi(info: &UpdateInfo) -> UpdateEvent {
         Err(e) => return UpdateEvent::Error(format!("Download failed: {e}")),
     };
 
+    let total = resp
+        .header("content-length")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let max_bytes: usize = 100 * 1024 * 1024;
+    let mut reader = resp.into_reader();
     let mut bytes = Vec::new();
-    if let Err(e) = resp.into_reader().take_bytes(&mut bytes, 100 * 1024 * 1024) {
-        return UpdateEvent::Error(format!("Download read failed: {e}"));
+    let mut chunk = [0u8; 64 * 1024];
+    let mut last_report: u64 = 0;
+
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                if bytes.len() + n > max_bytes {
+                    return UpdateEvent::Error("Update exceeds 100 MB safety limit".to_string());
+                }
+                bytes.extend_from_slice(&chunk[..n]);
+                let downloaded = bytes.len() as u64;
+                if downloaded - last_report >= 128 * 1024 || (total > 0 && downloaded >= total) {
+                    last_report = downloaded;
+                    let _ = tx.send(UpdateEvent::Progress { downloaded, total });
+                    ctx.request_repaint();
+                }
+            }
+            Err(e) => return UpdateEvent::Error(format!("Download read failed: {e}")),
+        }
     }
 
     if bytes.len() < 100 * 1024 {
@@ -137,18 +168,6 @@ fn download_msi(info: &UpdateInfo) -> UpdateEvent {
     }
 
     UpdateEvent::Downloaded(target)
-}
-
-trait BoundedRead {
-    fn take_bytes(self, out: &mut Vec<u8>, max_bytes: u64) -> std::io::Result<()>;
-}
-
-impl<R: std::io::Read> BoundedRead for R {
-    fn take_bytes(self, out: &mut Vec<u8>, max_bytes: u64) -> std::io::Result<()> {
-        use std::io::Read as _;
-        self.take(max_bytes).read_to_end(out)?;
-        Ok(())
-    }
 }
 
 pub fn launch_msi_installer(path: &std::path::Path) -> Result<(), String> {

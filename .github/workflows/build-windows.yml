@@ -3,6 +3,9 @@ name: Build Bookworm Windows MSI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'Version.md'
+      - 'README.md'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -43,13 +46,18 @@ jobs:
         with:
           dotnet-version: '8.x'
 
-      - name: Install WiX Toolset v5
+      - name: Install WiX Toolset v5 & UI Extension
         shell: pwsh
         run: |
           if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
             dotnet tool install --global wix --version 5.*
           }
-          wix --version
+          $wixVer = (wix --version).Trim().Split('+')[0]
+          Write-Host "WiX version: $wixVer"
+          wix extension add -g "WixToolset.UI.wixext/$wixVer"
+          if ($LASTEXITCODE -ne 0) {
+            wix extension add -g WixToolset.UI.wixext/5.0.2
+          }
 
       - name: Fetch PDFium runtime (BSD-3/Apache-2.0, no V8)
         shell: pwsh
@@ -91,6 +99,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $msiPath = "dist/Bookworm-Windows-v$ver.msi"
           wix build wix/Package.wxs -arch x64 `
+            -ext WixToolset.UI.wixext `
             -d ProductVersion=$ver `
             -d ExePath="target/release/bookworm.exe" `
             -d PdfiumPath="third_party/bin/pdfium.dll" `

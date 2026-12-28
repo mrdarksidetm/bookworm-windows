@@ -1,17 +1,39 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Bookworm"
            Manufacturer="Abhijeet Yadav"
            Version="$(var.ProductVersion).0"
            UpgradeCode="7A9B2F41-5C8D-4E1A-9B3C-2F6E8D1A4C5B"
-           Scope="perUser">
+           Scope="perUserOrMachine">
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of Bookworm is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="INSTALLFOLDER" Name="Programs">
-        <Directory Id="BookwormDir" Name="Bookworm" />
-      </Directory>
+    <!-- Full Installer Wizard: choose Just Me (per-user) vs Everyone (Admin), folder, progress bar & finish screen -->
+    <Property Id="ApplicationFolderName" Value="Bookworm" />
+    <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Bookworm" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <ui:WixUI Id="WixUI_Advanced" />
+
+    <CustomAction Id="LaunchApplication"
+                  Directory="APPLICATIONFOLDER"
+                  ExeCommand="[APPLICATIONFOLDER]bookworm.exe"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
+    <UI>
+      <Publish Dialog="ExitDlg"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="APPLICATIONFOLDER" Name="Bookworm" />
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
@@ -26,27 +48,12 @@
   </Package>
 
   <Fragment>
-    <DirectoryRef Id="BookwormDir">
+    <DirectoryRef Id="APPLICATIONFOLDER">
       <Component Id="BookwormExecutable" Guid="D1C4A7E2-938B-4A61-8F5D-0C2B9E4A7D11">
-        <File Id="BookwormExe" Source="$(var.ExePath)" />
-        <RemoveFolder Id="CleanUpBookwormDir"
-                      Directory="BookwormDir"
-                      On="uninstall" />
-        <RegistryValue Root="HKCU"
-                       Key="Software\Abhijeet Yadav\Bookworm"
-                       Name="exe_installed"
-                       Type="integer"
-                       Value="1"
-                       KeyPath="yes" />
+        <File Id="BookwormExe" Source="$(var.ExePath)" KeyPath="yes" />
       </Component>
       <Component Id="PdfiumLibrary" Guid="9F2A5E71-3B4C-4D8E-A123-7B6C5D4E3F22">
-        <File Id="PdfiumDll" Source="$(var.PdfiumPath)" />
-        <RegistryValue Root="HKCU"
-                       Key="Software\Abhijeet Yadav\Bookworm"
-                       Name="pdfium_installed"
-                       Type="integer"
-                       Value="1"
-                       KeyPath="yes" />
+        <File Id="PdfiumDll" Source="$(var.PdfiumPath)" KeyPath="yes" />
       </Component>
     </DirectoryRef>
   </Fragment>
@@ -57,8 +64,8 @@
         <Shortcut Id="StartMenuShortcut"
                   Name="Bookworm"
                   Description="Lightweight Pure Rust eBook Reader"
-                  Target="[BookwormDir]bookworm.exe"
-                  WorkingDirectory="BookwormDir" />
+                  Target="[APPLICATIONFOLDER]bookworm.exe"
+                  WorkingDirectory="APPLICATIONFOLDER" />
         <RemoveFolder Id="CleanUpStartMenuFolder"
                       Directory="ApplicationProgramsFolder"
                       On="uninstall" />

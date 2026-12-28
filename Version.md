@@ -27,3 +27,34 @@
   - `src/main.rs`: Explicit `.with_visible(true)`, `.with_active(true)`, `.with_minimized(false)` to prevent spawning minimized.
   - `wix/Package.wxs`: Bundles `bookworm.exe` and `pdfium.dll` with `Manufacturer="Abhijeet Yadav"`.
 - **CI/CD:** `.github/workflows/build-windows.yml` downloads `pdfium-win-x64.tgz`, runs `cargo test`, `cargo clippy --all-targets -- -D warnings`, builds release binary & WiX v5 `.msi`, and publishes raw `.msi` GitHub Releases on `v*` tags.
+
+
+---
+### [CI Verification & Release: Bookworm Windows v0.3.0] - 2026-12-29 00:50:00 IST
+- **Status:** Completed & Published Live on Both Accounts (`v0.3.0`, Raw `.msi` Direct Download)
+- **Commit:** `3d5592d`
+- **Workflow Runs:**
+  - `mrdarksidetm/bookworm-windows`: [Run #52365491332](https://github.com/mrdarksidetm/bookworm-windows/actions/runs/52365491332) (`success`)
+  - `junksidetm/bookworm-windows`: [Run #52365489703](https://github.com/junksidetm/bookworm-windows/actions/runs/52365489703) (`success`)
+- **Releases (exact tag title `v0.3.0`, raw `.msi` asset):**
+  - Main: [https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.3.0](https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.3.0)
+  - Backup: [https://github.com/junksidetm/bookworm-windows/releases/tag/v0.3.0](https://github.com/junksidetm/bookworm-windows/releases/tag/v0.3.0)
+- **Artifact Metrics:**
+  - `bookworm.exe`: **`5.93 MB`** · `pdfium.dll` (non-V8, `chromium/8230`): **`7.51 MB`**
+  - `Bookworm-Windows-v0.3.0.msi`: **`6,242,304` bytes (`5.95 MB`)**
+  - SHA-256: `bda47db89dc3261e0cd8f4f0c47a041e8e4e63c0b7a0bb558d6efa39cd45aace`
+- **Checks Passed:** `cargo test` (all passing), `cargo clippy --all-targets -- -D warnings` (zero warnings), WiX v5 per-user `.msi` (`Manufacturer="Abhijeet Yadav"`).
+
+
+---
+### [v0.4.0 - Full Installer Wizard (User/Admin Choice, Folder, Progress & Launch) + Updater Progress Bar] - 2026-12-29 01:00:00 IST
+- **Status:** Implemented & Pushing to Windows CI on Both Accounts
+- **Installer UX (`wix/Package.wxs` + `WixToolset.UI.wixext`):**
+  - Switched from silent minimal `.msi` to full **`WixUI_Advanced`** wizard with `Scope="perUserOrMachine"`:
+    - Choose **"Just for me" (no Admin)** vs **"Everyone on this computer" (Admin)**.
+    - Choose install folder (`APPLICATIONFOLDER`).
+    - Full Windows Installer progress bar & status text.
+    - Finish dialog with checked **"Launch Bookworm"** checkbox.
+- **In-App Auto-Updater (`src/updater.rs`, `src/app.rs`):**
+  - Added streaming download progress events (`UpdateEvent::Progress { downloaded, total }`) rendered as a live `egui::ProgressBar` (`MB / MB` + `%`).
+- **CI Optimization:** Added `paths-ignore: ['Version.md', 'README.md']` so doc-only pushes never trigger redundant Windows builds.
