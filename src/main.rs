@@ -28,8 +28,7 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1060.0, 700.0])
             .with_min_inner_size([640.0, 420.0])
             .with_visible(true)
-            .with_active(true)
-            .with_minimized(false),
+            .with_active(true),
         // Use OpenGL (glow) instead of wgpu/Vulkan for reliable, low-RAM
         // rendering on older GPUs such as Intel Haswell HD Graphics 4400.
         renderer: eframe::Renderer::Glow,

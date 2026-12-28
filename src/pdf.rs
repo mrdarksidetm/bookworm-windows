@@ -1,34 +1,41 @@
 // Low-RAM PDF reader backed by PDFium (no WebView2, no Chromium JS engine).
 // Renders strictly one page at a time so memory stays flat on large PDFs.
 
+use std::cell::RefCell;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use eframe::egui;
 use pdfium_render::prelude::*;
 
-static PDFIUM_INSTANCE: OnceLock<Result<&'static Pdfium, String>> = OnceLock::new();
+thread_local! {
+    static PDFIUM_INSTANCE: RefCell<Option<Result<&'static Pdfium, String>>> = const { RefCell::new(None) };
+}
 
 fn get_pdfium() -> Result<&'static Pdfium, String> {
-    PDFIUM_INSTANCE
-        .get_or_init(|| {
-            let exe_dir = std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    PDFIUM_INSTANCE.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if let Some(res) = slot.as_ref() {
+            return res.clone();
+        }
 
-            let bindings = if let Some(dir) = exe_dir {
-                Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(&dir))
-                    .or_else(|_| Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./")))
-                    .or_else(|_| Pdfium::bind_to_system_library())
-            } else {
-                Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./"))
-                    .or_else(|_| Pdfium::bind_to_system_library())
-            }
-            .map_err(|e| format!("PDFium library (pdfium.dll) not available: {e}"))?;
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
-            Ok(Box::leak(Box::new(Pdfium::new(bindings))))
-        })
-        .clone()
+        let bindings = if let Some(dir) = exe_dir {
+            Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(&dir))
+                .or_else(|_| Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./")))
+                .or_else(|_| Pdfium::bind_to_system_library())
+        } else {
+            Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path("./"))
+                .or_else(|_| Pdfium::bind_to_system_library())
+        }
+        .map_err(|e| format!("PDFium library (pdfium.dll) not available: {e}"));
+
+        let res = bindings.map(|b| &*Box::leak(Box::new(Pdfium::new(b))));
+        *slot = Some(res.clone());
+        res
+    })
 }
 
 pub struct PdfBook {
