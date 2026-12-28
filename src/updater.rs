@@ -173,10 +173,18 @@ fn download_msi(
 pub fn launch_msi_installer(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        // Write installer verbose log in the EXACT same folder as the .msi.
+        // Bookworm deletes this log automatically after a clean startup.
+        let log_path = path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join("Bookworm-install.log");
         std::process::Command::new("msiexec")
             .arg("/i")
             .arg(path)
             .arg("/qb")
+            .arg("/L*v")
+            .arg(&log_path)
             .spawn()
             .map_err(|e| format!("Failed launching installer: {e}"))?;
         Ok(())

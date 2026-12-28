@@ -12,6 +12,8 @@
     <!-- Full Installer Wizard: choose Just Me (per-user) vs Everyone (Admin), folder, progress bar & finish screen -->
     <Property Id="ApplicationFolderName" Value="Bookworm" />
     <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <!-- Record MSI folder so diagnostic/error logs live right next to the .msi -->
+    <Property Id="MsiLogging" Value="voicewarmupx" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Bookworm" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
 
@@ -75,6 +77,11 @@
                        Type="integer"
                        Value="1"
                        KeyPath="yes" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\Abhijeet Yadav\Bookworm"
+                       Name="LastMsiDir"
+                       Type="string"
+                       Value="[SourceDir]" />
       </Component>
     </DirectoryRef>
   </Fragment>

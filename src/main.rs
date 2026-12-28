@@ -5,6 +5,7 @@
 mod app;
 mod cbz;
 mod db;
+mod diag;
 mod epub;
 mod fb2;
 mod pdf;
@@ -14,9 +15,13 @@ mod updater;
 use std::path::PathBuf;
 
 use app::BookwormApp;
+use diag::Diagnostics;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    Diagnostics::install_panic_hook();
+    let mut diag = Diagnostics::start();
+
     let initial_file: Option<PathBuf> = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
@@ -37,9 +42,14 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    diag.mark("before_eframe_run");
+
     eframe::run_native(
         "Bookworm",
         options,
-        Box::new(move |cc| Ok(Box::new(BookwormApp::new(cc, initial_file)))),
+        Box::new(move |cc| {
+            diag.mark("eframe_context_ready");
+            Ok(Box::new(BookwormApp::new(cc, initial_file, diag)))
+        }),
     )
 }

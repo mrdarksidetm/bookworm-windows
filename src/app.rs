@@ -7,6 +7,7 @@ use eframe::egui;
 
 use crate::cbz::CbzBook;
 use crate::db::{BookRecord, BookmarkRecord, LibraryDb};
+use crate::diag::{has_saved_error_log, open_error_log, Diagnostics};
 use crate::epub::{ChapterEntry, EpubBook};
 use crate::fb2::Fb2Book;
 use crate::pdf::PdfBook;
@@ -143,12 +144,19 @@ pub struct BookwormApp {
     update_rx: Receiver<UpdateEvent>,
     update_state: UpdateState,
     auto_update_started: bool,
+    diag: Diagnostics,
+    startup_ms: Option<u128>,
 }
 
 impl BookwormApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, initial_file: Option<PathBuf>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        initial_file: Option<PathBuf>,
+        mut diag: Diagnostics,
+    ) -> Self {
         let (db, books, theme, font_size, status) = match LibraryDb::open_default() {
             Ok(db) => {
+                diag.mark("db_opened");
                 let theme = db
                     .get_pref("theme")
                     .map(|k| ReaderTheme::from_key(&k))
@@ -168,13 +176,11 @@ impl BookwormApp {
                     format!("Library ready · {count} book(s)"),
                 )
             }
-            Err(err) => (
-                None,
-                Vec::new(),
-                ReaderTheme::Dark,
-                18.0,
-                format!("Database error: {err}"),
-            ),
+            Err(err) => {
+                let msg = format!("Database error: {err}");
+                diag.record_error("db_open", &msg);
+                (None, Vec::new(), ReaderTheme::Dark, 18.0, msg)
+            }
         };
 
         theme.apply(&cc.egui_ctx);
@@ -194,6 +200,8 @@ impl BookwormApp {
             update_rx,
             update_state: UpdateState::Idle,
             auto_update_started: false,
+            diag,
+            startup_ms: None,
         };
 
         if let Some(path) = initial_file {
@@ -826,10 +834,17 @@ impl BookwormApp {
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(&self.status).small());
+                if has_saved_error_log() && ui.small_button("⚠ Open Error Log").clicked() {
+                    open_error_log();
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let startup_lbl = self
+                        .startup_ms
+                        .map(|ms| format!("Startup: {ms} ms · "))
+                        .unwrap_or_default();
                     ui.label(
                         egui::RichText::new(format!(
-                            "v{APP_VERSION} · Pure Rust · Zero WebView2 · Abhijeet Yadav"
+                            "{startup_lbl}v{APP_VERSION} · Pure Rust · Zero WebView2 · Abhijeet Yadav"
                         ))
                         .small()
                         .weak(),
@@ -1184,6 +1199,8 @@ impl eframe::App for BookwormApp {
         // Kick off one non-blocking update check after the first frame paints.
         if !self.auto_update_started {
             self.auto_update_started = true;
+            let ms = self.diag.finish_startup();
+            self.startup_ms = Some(ms);
             self.trigger_update_check(ctx, false);
         }
         self.poll_update_events(ctx);

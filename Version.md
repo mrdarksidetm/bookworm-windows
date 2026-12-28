@@ -58,3 +58,14 @@
 - **In-App Auto-Updater (`src/updater.rs`, `src/app.rs`):**
   - Added streaming download progress events (`UpdateEvent::Progress { downloaded, total }`) rendered as a live `egui::ProgressBar` (`MB / MB` + `%`).
 - **CI Optimization:** Added `paths-ignore: ['Version.md', 'README.md']` so doc-only pushes never trigger redundant Windows builds.
+
+
+---
+### [v0.4.1 - Same-Folder Error & Startup Timing Collector + Auto-Deleting Logs] - 2026-12-29 01:02:00 IST
+- **Status:** Implemented & Pushing to Windows CI on Both Accounts
+- **Same-Folder Logging (`wix/Package.wxs`, `src/diag.rs`, `src/updater.rs`):**
+  - Installer records `[SourceDir]` to `HKCU\Software\Abhijeet Yadav\Bookworm\LastMsiDir` and sets `MsiLogging=voicewarmupx`.
+  - Auto-updater runs `msiexec /i "<msi>" /qb /L*v "<msi_dir>\Bookworm-install.log"`.
+  - `src/diag.rs` measures exact startup stages (`process_start`, `before_eframe_run`, `eframe_context_ready`, `db_opened`, `first_frame`), installs a panic hook, and writes `<msi_dir>\Bookworm-error.log` **only** if an error/panic occurs or startup takes `>= 3000 ms`.
+  - On a clean, healthy launch, both `Bookworm-error.log` and `Bookworm-install.log` are **automatically deleted**.
+- **UI (`src/app.rs`):** Displays exact `Startup: XXX ms` in the status bar and a clickable `⚠ Open Error Log` button whenever a saved error log exists.
