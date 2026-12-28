@@ -1,0 +1,124 @@
+name: Build Bookworm Windows MSI
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish GitHub Release for current Cargo.toml version?'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Test, Clippy & Build Windows MSI
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup .NET 8 for WiX MSI packager
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.x'
+
+      - name: Install WiX Toolset v5
+        shell: pwsh
+        run: |
+          if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
+            dotnet tool install --global wix --version 5.*
+          }
+          wix --version
+
+      - name: Fetch PDFium runtime (BSD-3/Apache-2.0, no V8)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party | Out-Null
+          $tgz = "third_party/pdfium-win-x64.tgz"
+          $url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8230/pdfium-win-x64.tgz"
+          Invoke-WebRequest -Uri $url -OutFile $tgz
+          tar -xzf $tgz -C third_party
+          $dll = "third_party/bin/pdfium.dll"
+          if (-not (Test-Path $dll)) {
+            throw "pdfium.dll missing after extraction!"
+          }
+          Write-Host "PDFium DLL size: $([math]::Round((Get-Item $dll).Length / 1MB, 2)) MB"
+
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $ver = $line.Matches.Groups[1].Value
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Bookworm Windows version: v$ver"
+
+      - name: Run unit tests
+        run: cargo test -- --nocapture
+
+      - name: Run Clippy lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build release binary (low-RAM / small size profile)
+        run: cargo build --release
+
+      - name: Build Windows MSI Installer (Publisher = Abhijeet Yadav)
+        id: pkg
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $msiPath = "dist/Bookworm-Windows-v$ver.msi"
+          wix build wix/Package.wxs -arch x64 `
+            -d ProductVersion=$ver `
+            -d ExePath="target/release/bookworm.exe" `
+            -d PdfiumPath="third_party/bin/pdfium.dll" `
+            -o $msiPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exeMB = [math]::Round((Get-Item "target/release/bookworm.exe").Length / 1MB, 2)
+          $msiMB = [math]::Round((Get-Item $msiPath).Length / 1MB, 2)
+          Write-Host "Built bookworm.exe: $exeMB MB | MSI (with pdfium.dll): $msiMB MB"
+          "msi_path=$msiPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bookworm-Windows-v${{ steps.version.outputs.version }}
+          path: ${{ steps.pkg.outputs.msi_path }}
+          retention-days: 30
+
+      - name: Publish GitHub Release (raw .msi)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: v${{ steps.version.outputs.version }}
+          files: ${{ steps.pkg.outputs.msi_path }}
+          body: |
+            Pure Rust eBook reader for Windows 11 (`v${{ steps.version.outputs.version }}`).
+            - **Publisher:** Abhijeet Yadav
+            - **Format:** Raw Windows Installer (`.msi`, per-user install, Start Menu shortcut, clean uninstall)
+            - **Zero WebView2 / Chromium overhead** · OpenGL (`glow`) renderer safe on older GPUs (Intel Haswell HD 4400)
+            - **Readers:** Lazy EPUB, FB2, **PDF (bundled PDFium)** & **CBZ comics (with Manga RTL)**
+            - **Auto-updater:** Checks GitHub Releases in the background and upgrades via `.msi`
