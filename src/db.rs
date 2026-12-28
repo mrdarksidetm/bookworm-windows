@@ -250,6 +250,7 @@ impl LibraryDb {
         Ok(Some(book_id))
     }
 
+    #[cfg(test)]
     pub fn list_books(&self) -> SqlResult<Vec<BookRecord>> {
         self.search_books_sorted("", BookSort::Recent)
     }
