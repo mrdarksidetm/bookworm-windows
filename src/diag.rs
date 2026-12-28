@@ -1,4 +1,6 @@
 // Startup timing & error collector.
+// Caches the resolved log directory ONCE so rendering never spawns reg.exe or
+// hits the filesystem on every frame (critical for low-power CPUs).
 // Writes logs in the same folder the .msi was launched from (stored in
 // HKCU\Software\Abhijeet Yadav\Bookworm\LastMsiDir during install), falling
 // back to %APPDATA%\Bookworm when unavailable.
@@ -7,16 +9,21 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const SLOW_STARTUP_MS: u128 = 3000;
+
+static CACHED_LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 pub struct Diagnostics {
     started: Instant,
     steps: Vec<(String, u128)>,
     errors: Vec<String>,
+    gl_renderer: Option<String>,
     finalized: bool,
+    pub has_error_log: bool,
 }
 
 impl Diagnostics {
@@ -25,7 +32,9 @@ impl Diagnostics {
             started: Instant::now(),
             steps: Vec::new(),
             errors: Vec::new(),
+            gl_renderer: None,
             finalized: false,
+            has_error_log: false,
         };
         d.mark("process_start");
         d
@@ -45,11 +54,16 @@ impl Diagnostics {
         self.steps.push((stage.to_string(), ms));
     }
 
+    pub fn set_gl_renderer(&mut self, renderer: String) {
+        self.gl_renderer = Some(renderer);
+    }
+
     pub fn record_error(&mut self, context: &str, err: &str) {
         let ms = self.started.elapsed().as_millis();
         let line = format!("[+{ms}ms] ERROR ({context}): {err}");
         self.errors.push(line.clone());
         let _ = append_line(&error_log_path(), &line);
+        self.has_error_log = true;
     }
 
     pub fn total_ms(&self) -> u128 {
@@ -64,12 +78,21 @@ impl Diagnostics {
         self.mark("first_frame");
         let total = self.total_ms();
 
-        if !self.errors.is_empty() || total >= SLOW_STARTUP_MS {
+        let sw_gl = self
+            .gl_renderer
+            .as_deref()
+            .map(|r| r.to_ascii_lowercase())
+            .is_some_and(|r| r.contains("gdi generic") || r.contains("llvmpipe") || r.contains("swiftshader"));
+
+        if !self.errors.is_empty() || total >= SLOW_STARTUP_MS || sw_gl {
             let mut report = String::new();
             report.push_str(&format!(
-                "=== Bookworm Startup Report ({total} ms, slow={}) ===\n",
+                "=== Bookworm Startup Report ({total} ms, slow={}, sw_gl={sw_gl}) ===\n",
                 total >= SLOW_STARTUP_MS
             ));
+            if let Some(r) = &self.gl_renderer {
+                report.push_str(&format!("  GL renderer: {r}\n"));
+            }
             for (stage, ms) in &self.steps {
                 report.push_str(&format!("  +{ms:>6} ms  {stage}\n"));
             }
@@ -77,29 +100,33 @@ impl Diagnostics {
                 report.push_str(&format!("  {err}\n"));
             }
             let _ = append_line(&error_log_path(), report.trim_end());
+            self.has_error_log = true;
         } else {
             cleanup_clean_logs();
+            self.has_error_log = false;
         }
 
         total
     }
 }
 
-/// Folder where the `.msi` was originally run from (if recorded by the installer).
-pub fn log_dir() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    if let Some(dir) = read_last_msi_dir_registry() {
-        let p = PathBuf::from(dir);
-        if p.is_dir() {
-            return p;
+/// Cached folder where the `.msi` was originally run from (resolved ONCE).
+pub fn log_dir() -> &'static Path {
+    CACHED_LOG_DIR.get_or_init(|| {
+        #[cfg(target_os = "windows")]
+        if let Some(dir) = read_last_msi_dir_registry() {
+            let p = PathBuf::from(dir);
+            if p.is_dir() {
+                return p;
+            }
         }
-    }
-    fallback_data_dir()
+        fallback_data_dir()
+    })
 }
 
 pub fn error_log_path() -> PathBuf {
     let base = log_dir();
-    let _ = fs::create_dir_all(&base);
+    let _ = fs::create_dir_all(base);
     base.join("Bookworm-error.log")
 }
 
@@ -113,10 +140,6 @@ pub fn cleanup_clean_logs() {
             let _ = fs::remove_file(p);
         }
     }
-}
-
-pub fn has_saved_error_log() -> bool {
-    error_log_path().is_file()
 }
 
 pub fn open_error_log() {
@@ -155,7 +178,7 @@ fn read_last_msi_dir_registry() -> Option<String> {
     None
 }
 
-fn append_line(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+fn append_line(path: &Path, text: &str) -> std::io::Result<()> {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())

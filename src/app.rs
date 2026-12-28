@@ -7,7 +7,7 @@ use eframe::egui;
 
 use crate::cbz::CbzBook;
 use crate::db::{BookRecord, BookmarkRecord, LibraryDb};
-use crate::diag::{has_saved_error_log, open_error_log, Diagnostics};
+use crate::diag::{open_error_log, Diagnostics};
 use crate::epub::{ChapterEntry, EpubBook};
 use crate::fb2::Fb2Book;
 use crate::pdf::PdfBook;
@@ -834,7 +834,7 @@ impl BookwormApp {
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(&self.status).small());
-                if has_saved_error_log() && ui.small_button("⚠ Open Error Log").clicked() {
+                if self.diag.has_error_log && ui.small_button("⚠ Open Error Log").clicked() {
                     open_error_log();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

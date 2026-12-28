@@ -69,3 +69,31 @@
   - `src/diag.rs` measures exact startup stages (`process_start`, `before_eframe_run`, `eframe_context_ready`, `db_opened`, `first_frame`), installs a panic hook, and writes `<msi_dir>\Bookworm-error.log` **only** if an error/panic occurs or startup takes `>= 3000 ms`.
   - On a clean, healthy launch, both `Bookworm-error.log` and `Bookworm-install.log` are **automatically deleted**.
 - **UI (`src/app.rs`):** Displays exact `Startup: XXX ms` in the status bar and a clickable `⚠ Open Error Log` button whenever a saved error log exists.
+
+
+---
+### [CI Verification & Release: Bookworm Windows v0.4.1] - 2026-12-29 01:09:00 IST
+- **Status:** Completed & Published Live on Both Accounts (`v0.4.1`, Raw `.msi` Direct Download)
+- **Commit:** `0eb8098`
+- **Workflow Runs:**
+  - `mrdarksidetm/bookworm-windows`: [Run #52369731887](https://github.com/mrdarksidetm/bookworm-windows/actions/runs/52369731887) (`success`, `2m 10s`)
+  - `junksidetm/bookworm-windows`: [Run #52369728310](https://github.com/junksidetm/bookworm-windows/actions/runs/52369728310) (`success`, `2m 27s`)
+- **Releases (exact tag title `v0.4.1`, raw `.msi` asset):**
+  - Main: [https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.4.1](https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.4.1)
+  - Backup: [https://github.com/junksidetm/bookworm-windows/releases/tag/v0.4.1](https://github.com/junksidetm/bookworm-windows/releases/tag/v0.4.1)
+- **Artifact:** `Bookworm-Windows-v0.4.1.msi` (`6,541,312` bytes / **6.24 MB**)
+- **SHA-256:** `3ee595891adfce11ed90b597b8ff2647d0e93172878dad814a48839fd35215d9`
+- **Verified Features:** `WixUI_Advanced` full wizard (`Just for me` vs `Everyone / Admin`, install folder, full progress bar, checked `Launch Bookworm` checkbox), `MsiLogging=voicewarmupx`, `LastMsiDir` same-folder logging, `src/diag.rs` startup timing & error collector with auto-delete on clean launch, live updater download progress bar.
+
+
+---
+### [v0.5.0 - Critical Lag Fix (Zero Per-Frame reg.exe!) + Official Bookworm .ico Icon] - 2026-12-29 01:18:00 IST
+- **Status:** Implemented & Pushing to Windows CI on Both Accounts
+- **Critical Performance Fix (`src/diag.rs`, `src/app.rs`):**
+  - **Root cause of severe lag in `v0.4.1`:** `render_status_bar()` called `has_saved_error_log()` on every frame (~60 FPS), which called `log_dir()` → spawned **`reg.exe query`** + `fs::create_dir_all()` **60 times per second**!
+  - Cached `log_dir()` once via `OnceLock<PathBuf>` and cached `diag.has_error_log: bool` on `BookwormApp` — **zero subprocess spawns and zero filesystem calls per frame**.
+  - Added OpenGL renderer detection (`glow::RENDERER`) logged in `Bookworm-error.log` if software fallback (`GDI Generic`/`llvmpipe`/`swiftshader`) is ever detected.
+- **Official Bookworm Linux Icon (`assets/bookworm.svg`, `scripts/make_icons.py`, `build.rs`, `wix/Package.wxs`):**
+  - Downloaded official `babluboy/bookworm` 256px vector logo SVG.
+  - CI renders crisp multi-size `assets/bookworm.ico` (`16, 24, 32, 48, 64, 128, 256` px) + `assets/bookworm-64.png` via `resvg-py` + `Pillow`.
+  - Embedded into `bookworm.exe` (`winresource`), runtime window/taskbar (`ViewportBuilder::with_icon`), Start Menu shortcut, and Add/Remove Programs (`ARPPRODUCTICON`).

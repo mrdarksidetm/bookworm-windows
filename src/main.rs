@@ -27,13 +27,19 @@ fn main() -> eframe::Result<()> {
         .map(PathBuf::from)
         .filter(|p| p.is_file());
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Bookworm")
+        .with_inner_size([1060.0, 700.0])
+        .with_min_inner_size([640.0, 420.0])
+        .with_visible(true)
+        .with_active(true);
+
+    if let Some(icon) = load_app_icon() {
+        viewport = viewport.with_icon(icon);
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Bookworm")
-            .with_inner_size([1060.0, 700.0])
-            .with_min_inner_size([640.0, 420.0])
-            .with_visible(true)
-            .with_active(true),
+        viewport,
         // Use OpenGL (glow) instead of wgpu/Vulkan for reliable, low-RAM
         // rendering on older GPUs such as Intel Haswell HD Graphics 4400.
         renderer: eframe::Renderer::Glow,
@@ -49,7 +55,23 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             diag.mark("eframe_context_ready");
+            if let Some(gl) = &cc.gl {
+                use eframe::glow::HasContext as _;
+                let renderer = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+                diag.set_gl_renderer(renderer);
+            }
             Ok(Box::new(BookwormApp::new(cc, initial_file, diag)))
         }),
     )
+}
+
+fn load_app_icon() -> Option<egui::IconData> {
+    let bytes = include_bytes!("../assets/bookworm-64.png");
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = img.dimensions();
+    Some(egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    })
 }

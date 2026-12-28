@@ -59,6 +59,17 @@ jobs:
             wix extension add -g WixToolset.UI.wixext/5.0.2
           }
 
+      - name: Setup Python & generate Bookworm .ico from official SVG
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Render assets/bookworm.ico and bookworm-64.png
+        shell: pwsh
+        run: |
+          pip install --quiet resvg-py pillow
+          python scripts/make_icons.py
+
       - name: Fetch PDFium runtime (BSD-3/Apache-2.0, no V8)
         shell: pwsh
         run: |
@@ -103,6 +114,7 @@ jobs:
             -d ProductVersion=$ver `
             -d ExePath="target/release/bookworm.exe" `
             -d PdfiumPath="third_party/bin/pdfium.dll" `
+            -d IconPath="assets/bookworm.ico" `
             -o $msiPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exeMB = [math]::Round((Get-Item "target/release/bookworm.exe").Length / 1MB, 2)

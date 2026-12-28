@@ -12,6 +12,10 @@
     <!-- Full Installer Wizard: choose Just Me (per-user) vs Everyone (Admin), folder, progress bar & finish screen -->
     <Property Id="ApplicationFolderName" Value="Bookworm" />
     <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <!-- Official Bookworm Linux icon for Add/Remove Programs & Start Menu -->
+    <Icon Id="BookwormIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="BookwormIcon" />
+
     <!-- Record MSI folder so diagnostic/error logs live right next to the .msi -->
     <Property Id="MsiLogging" Value="voicewarmupx" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Bookworm" />
@@ -67,7 +71,8 @@
                   Name="Bookworm"
                   Description="Lightweight Pure Rust eBook Reader"
                   Target="[APPLICATIONFOLDER]bookworm.exe"
-                  WorkingDirectory="APPLICATIONFOLDER" />
+                  WorkingDirectory="APPLICATIONFOLDER"
+                  Icon="BookwormIcon" />
         <RemoveFolder Id="CleanUpStartMenuFolder"
                       Directory="ApplicationProgramsFolder"
                       On="uninstall" />

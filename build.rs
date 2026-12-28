@@ -7,6 +7,10 @@ fn main() {
             .set("LegalCopyright", "Copyright 2026 Abhijeet Yadav")
             .set("OriginalFilename", "bookworm.exe");
 
+        if std::path::Path::new("assets/bookworm.ico").is_file() {
+            res.set_icon("assets/bookworm.ico");
+        }
+
         if let Err(e) = res.compile() {
             eprintln!("winresource error: {e}");
             std::process::exit(1);
