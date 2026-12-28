@@ -57,6 +57,12 @@ impl CbzBook {
     }
 
     pub fn render_page(&mut self, index: usize) -> Result<egui::ColorImage, String> {
+        let rgba = self.decode_page_image(index)?.to_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        Ok(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+    }
+
+    pub fn decode_page_image(&mut self, index: usize) -> Result<image::DynamicImage, String> {
         let entry_name = self
             .pages
             .get(index)
@@ -77,19 +83,15 @@ impl CbzBook {
             .read_to_end(&mut buf)
             .map_err(|e| format!("Failed reading {entry_name}: {e}"))?;
 
-        let decoded = ImageReader::new(Cursor::new(buf))
+        ImageReader::new(Cursor::new(buf))
             .with_guessed_format()
             .map_err(|e| format!("Image format detection failed: {e}"))?
             .decode()
-            .map_err(|e| format!("Image decode failed: {e}"))?;
-
-        let rgba = decoded.to_rgba8();
-        let size = [rgba.width() as usize, rgba.height() as usize];
-        Ok(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+            .map_err(|e| format!("Image decode failed: {e}"))
     }
 }
 
-fn natural_cmp(a: &str, b: &str) -> Ordering {
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let mut ai = a.chars().peekable();
     let mut bi = b.chars().peekable();
 

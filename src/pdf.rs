@@ -68,6 +68,16 @@ impl PdfBook {
     }
 
     pub fn render_page(&self, page_index: usize, target_width: i32) -> Result<egui::ColorImage, String> {
+        let rgba = self.render_page_dynamic(page_index, target_width)?.to_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        Ok(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+    }
+
+    pub fn render_page_dynamic(
+        &self,
+        page_index: usize,
+        target_width: i32,
+    ) -> Result<image::DynamicImage, String> {
         let pdfium = get_pdfium()?;
         let doc = pdfium
             .load_pdf_from_file(&self.path, None)
@@ -80,7 +90,7 @@ impl PdfBook {
             .get(idx)
             .map_err(|e| format!("Page {} unavailable: {e}", page_index + 1))?;
 
-        let clamped_w = target_width.clamp(480, 2200);
+        let clamped_w = target_width.clamp(160, 2200);
         let config = PdfRenderConfig::new()
             .set_target_width(clamped_w)
             .set_maximum_height(2600);
@@ -89,8 +99,6 @@ impl PdfBook {
             .render_with_config(&config)
             .map_err(|e| format!("Failed rendering page {}: {e}", page_index + 1))?;
 
-        let rgba = bitmap.as_image().to_rgba8();
-        let size = [rgba.width() as usize, rgba.height() as usize];
-        Ok(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+        Ok(bitmap.as_image())
     }
 }

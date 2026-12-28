@@ -115,6 +115,8 @@ jobs:
             -d ExePath="target/release/bookworm.exe" `
             -d PdfiumPath="third_party/bin/pdfium.dll" `
             -d IconPath="assets/bookworm.ico" `
+            -d BannerBmp="assets/wix-banner.bmp" `
+            -d DialogBmp="assets/wix-dialog.bmp" `
             -o $msiPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exeMB = [math]::Round((Get-Item "target/release/bookworm.exe").Length / 1MB, 2)

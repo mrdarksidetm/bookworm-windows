@@ -12,9 +12,14 @@
     <!-- Full Installer Wizard: choose Just Me (per-user) vs Everyone (Admin), folder, progress bar & finish screen -->
     <Property Id="ApplicationFolderName" Value="Bookworm" />
     <Property Id="WixAppFolder" Value="WixPerUserFolder" />
-    <!-- Official Bookworm Linux icon for Add/Remove Programs & Start Menu -->
+
+    <!-- Official Bookworm Linux icon for Add/Remove Programs, Start Menu & file types -->
     <Icon Id="BookwormIcon" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="BookwormIcon" />
+
+    <!-- Official Bookworm artwork on installer wizard banner & welcome/finish dialogs -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BannerBmp)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogBmp)" />
 
     <!-- Record MSI folder so diagnostic/error logs live right next to the .msi -->
     <Property Id="MsiLogging" Value="voicewarmupx" />
@@ -57,7 +62,40 @@
     <DirectoryRef Id="APPLICATIONFOLDER">
       <Component Id="BookwormExecutable" Guid="D1C4A7E2-938B-4A61-8F5D-0C2B9E4A7D11">
         <File Id="BookwormExe" Source="$(var.ExePath)" KeyPath="yes" />
+
+        <!-- Windows file associations (Open with Bookworm + Bookworm icon) -->
+        <ProgId Id="Bookworm.EPUB" Description="EPUB eBook" Icon="BookwormIcon">
+          <Extension Id="epub" ContentType="application/epub+zip">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <ProgId Id="Bookworm.PDF" Description="PDF Document" Icon="BookwormIcon">
+          <Extension Id="pdf" ContentType="application/pdf">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <ProgId Id="Bookworm.FB2" Description="FictionBook eBook" Icon="BookwormIcon">
+          <Extension Id="fb2" ContentType="application/x-fictionbook+xml">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <ProgId Id="Bookworm.CBZ" Description="CBZ Comic Archive" Icon="BookwormIcon">
+          <Extension Id="cbz" ContentType="application/vnd.comicbook+zip">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <ProgId Id="Bookworm.MOBI" Description="MOBI eBook" Icon="BookwormIcon">
+          <Extension Id="mobi" ContentType="application/x-mobipocket-ebook">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <ProgId Id="Bookworm.PRC" Description="PRC eBook" Icon="BookwormIcon">
+          <Extension Id="prc" ContentType="application/x-mobipocket-ebook">
+            <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
       </Component>
+
       <Component Id="PdfiumLibrary" Guid="9F2A5E71-3B4C-4D8E-A123-7B6C5D4E3F22">
         <File Id="PdfiumDll" Source="$(var.PdfiumPath)" KeyPath="yes" />
       </Component>

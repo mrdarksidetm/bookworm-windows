@@ -66,7 +66,6 @@ impl EpubBook {
         Ok(extract_blocks_from_xhtml(&html))
     }
 
-    #[allow(dead_code)]
     pub fn read_cover_bytes(&mut self) -> Option<Vec<u8>> {
         let cover_path = self.metadata.cover_zip_path.clone()?;
         let mut entry = self.archive.by_name(&cover_path).ok()?;

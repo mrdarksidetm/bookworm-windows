@@ -3,11 +3,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod cbr;
 mod cbz;
+mod covers;
 mod db;
 mod diag;
 mod epub;
 mod fb2;
+mod mobi_reader;
 mod pdf;
 mod text_extract;
 mod updater;

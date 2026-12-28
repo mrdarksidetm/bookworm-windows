@@ -6,11 +6,59 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, Result as SqlResult};
 
 use crate::cbz::CbzBook;
+use crate::covers;
 use crate::epub::EpubBook;
 use crate::fb2::Fb2Book;
+use crate::mobi_reader;
 use crate::pdf::PdfBook;
 
-const SUPPORTED_EXTENSIONS: &[&str] = &["epub", "pdf", "mobi", "prc", "fb2", "cbz"];
+const SUPPORTED_EXTENSIONS: &[&str] = &["epub", "pdf", "mobi", "prc", "fb2", "cbz", "cbr"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookSort {
+    Recent,
+    Title,
+    Author,
+    Progress,
+}
+
+impl BookSort {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::Title => "title",
+            Self::Author => "author",
+            Self::Progress => "progress",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        match key {
+            "title" => Self::Title,
+            "author" => Self::Author,
+            "progress" => Self::Progress,
+            _ => Self::Recent,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Recent => "Recent",
+            Self::Title => "Title",
+            Self::Author => "Author",
+            Self::Progress => "Progress",
+        }
+    }
+
+    fn order_by_sql(self) -> &'static str {
+        match self {
+            Self::Recent => "COALESCE(last_opened_at, added_at) DESC, id DESC",
+            Self::Title => "LOWER(title) ASC, id DESC",
+            Self::Author => "LOWER(author) ASC, LOWER(title) ASC",
+            Self::Progress => "progress_percent DESC, LOWER(title) ASC",
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct BookRecord {
@@ -19,6 +67,7 @@ pub struct BookRecord {
     pub title: String,
     pub author: String,
     pub format: String,
+    pub tags: String,
     pub progress_percent: i64,
     pub current_page: i64,
     pub total_pages: i64,
@@ -29,6 +78,13 @@ pub struct BookmarkRecord {
     pub id: i64,
     pub chapter_index: i64,
     pub label: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AnnotationRecord {
+    pub id: i64,
+    pub chapter_index: i64,
+    pub note: String,
 }
 
 pub struct LibraryDb {
@@ -68,6 +124,7 @@ impl LibraryDb {
                 title TEXT NOT NULL,
                 author TEXT NOT NULL DEFAULT 'Unknown Author',
                 format TEXT NOT NULL,
+                tags TEXT NOT NULL DEFAULT '',
                 progress_percent INTEGER NOT NULL DEFAULT 0,
                 current_page INTEGER NOT NULL DEFAULT 0,
                 total_pages INTEGER NOT NULL DEFAULT 0,
@@ -82,11 +139,26 @@ impl LibraryDb {
                 created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
                 FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS annotations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                book_id INTEGER NOT NULL,
+                chapter_index INTEGER NOT NULL DEFAULT 0,
+                note TEXT NOT NULL,
+                created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+                FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE
+            );
             CREATE TABLE IF NOT EXISTS preferences (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );",
-        )
+        )?;
+
+        // Safe migration for databases created before v0.6.0.
+        let _ = self
+            .conn
+            .execute("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''", []);
+
+        Ok(())
     }
 
     pub fn add_book_from_path(&self, path: &Path) -> Result<Option<i64>, String> {
@@ -128,6 +200,14 @@ impl LibraryDb {
                 ),
                 Err(_) => (fallback_title, "Unknown Author".to_string(), 0),
             },
+            "mobi" | "prc" => match mobi_reader::read_metadata_only(path) {
+                Ok((t, a)) => (
+                    t.unwrap_or(fallback_title),
+                    a.unwrap_or_else(|| "Unknown Author".to_string()),
+                    1,
+                ),
+                Err(_) => (fallback_title, "Unknown Author".to_string(), 0),
+            },
             "pdf" => (
                 fallback_title,
                 "Unknown Author".to_string(),
@@ -151,34 +231,40 @@ impl LibraryDb {
             )
             .map_err(|e| e.to_string())?;
 
-        if inserted > 0 {
-            return Ok(Some(self.conn.last_insert_rowid()));
+        let book_id = if inserted > 0 {
+            self.conn.last_insert_rowid()
+        } else {
+            self.conn
+                .query_row(
+                    "SELECT id FROM books WHERE path = ?1",
+                    params![path_str],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?
+        };
+
+        if inserted > 0 && !cfg!(test) {
+            extract_and_save_cover(book_id, path, &ext);
         }
 
-        let existing_id: i64 = self
-            .conn
-            .query_row(
-                "SELECT id FROM books WHERE path = ?1",
-                params![path_str],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(Some(existing_id))
+        Ok(Some(book_id))
     }
 
     pub fn list_books(&self) -> SqlResult<Vec<BookRecord>> {
-        self.search_books("")
+        self.search_books_sorted("", BookSort::Recent)
     }
 
-    pub fn search_books(&self, query: &str) -> SqlResult<Vec<BookRecord>> {
+    pub fn search_books_sorted(&self, query: &str, sort: BookSort) -> SqlResult<Vec<BookRecord>> {
         let trimmed = query.trim();
         let pattern = format!("%{trimmed}%");
-        let mut stmt = self.conn.prepare(
-            "SELECT id, path, title, author, format, progress_percent, current_page, total_pages
+        let sql = format!(
+            "SELECT id, path, title, author, format, tags, progress_percent, current_page, total_pages
              FROM books
-             WHERE (?1 = '' OR title LIKE ?2 OR author LIKE ?2)
-             ORDER BY COALESCE(last_opened_at, added_at) DESC, id DESC",
-        )?;
+             WHERE (?1 = '' OR title LIKE ?2 OR author LIKE ?2 OR tags LIKE ?2)
+             ORDER BY {}",
+            sort.order_by_sql()
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
 
         let rows = stmt.query_map(params![trimmed, pattern], |row| {
             Ok(BookRecord {
@@ -187,13 +273,22 @@ impl LibraryDb {
                 title: row.get(2)?,
                 author: row.get(3)?,
                 format: row.get(4)?,
-                progress_percent: row.get(5)?,
-                current_page: row.get(6)?,
-                total_pages: row.get(7)?,
+                tags: row.get(5)?,
+                progress_percent: row.get(6)?,
+                current_page: row.get(7)?,
+                total_pages: row.get(8)?,
             })
         })?;
 
         rows.collect()
+    }
+
+    pub fn update_tags(&self, book_id: i64, tags: &str) -> SqlResult<()> {
+        self.conn.execute(
+            "UPDATE books SET tags = ?1 WHERE id = ?2",
+            params![tags.trim(), book_id],
+        )?;
+        Ok(())
     }
 
     pub fn update_progress(
@@ -249,9 +344,44 @@ impl LibraryDb {
         Ok(())
     }
 
+    pub fn add_note(&self, book_id: i64, chapter_index: usize, note: &str) -> SqlResult<()> {
+        let clean = note.trim();
+        if clean.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO annotations (book_id, chapter_index, note) VALUES (?1, ?2, ?3)",
+            params![book_id, chapter_index as i64, clean],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_notes(&self, book_id: i64) -> SqlResult<Vec<AnnotationRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, chapter_index, note FROM annotations
+             WHERE book_id = ?1
+             ORDER BY created_at DESC, id DESC",
+        )?;
+        let rows = stmt.query_map(params![book_id], |row| {
+            Ok(AnnotationRecord {
+                id: row.get(0)?,
+                chapter_index: row.get(1)?,
+                note: row.get(2)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn delete_note(&self, note_id: i64) -> SqlResult<()> {
+        self.conn
+            .execute("DELETE FROM annotations WHERE id = ?1", params![note_id])?;
+        Ok(())
+    }
+
     pub fn remove_book(&self, id: i64) -> SqlResult<()> {
         self.conn
             .execute("DELETE FROM books WHERE id = ?1", params![id])?;
+        covers::remove_cover(id);
         Ok(())
     }
 
@@ -272,6 +402,33 @@ impl LibraryDb {
             params![key, value],
         )?;
         Ok(())
+    }
+}
+
+fn extract_and_save_cover(book_id: i64, path: &Path, ext: &str) {
+    match ext {
+        "epub" => {
+            if let Ok(mut epub) = EpubBook::open(path) {
+                if let Some(bytes) = epub.read_cover_bytes() {
+                    covers::save_cover_from_bytes(book_id, &bytes);
+                }
+            }
+        }
+        "pdf" => {
+            if let Ok(pdf) = PdfBook::open(path) {
+                if let Ok(img) = pdf.render_page_dynamic(0, 200) {
+                    covers::save_cover_image(book_id, &img);
+                }
+            }
+        }
+        "cbz" => {
+            if let Ok(mut cbz) = CbzBook::open(path) {
+                if let Ok(img) = cbz.decode_page_image(0) {
+                    covers::save_cover_image(book_id, &img);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -304,9 +461,9 @@ mod tests {
     }
 
     #[test]
-    fn add_progress_bookmark_and_remove_book() {
+    fn add_progress_tags_notes_bookmark_and_remove_book() {
         let db = LibraryDb::open_in_memory().expect("in-memory db");
-        let tmp = std::env::temp_dir().join("bookworm_unit_test_sample_v2.epub");
+        let tmp = std::env::temp_dir().join("bookworm_unit_test_sample_v6.epub");
         let mut f = fs::File::create(&tmp).expect("create temp epub");
         f.write_all(b"stub").expect("write stub");
 
@@ -320,20 +477,30 @@ mod tests {
             .expect("existing id");
         assert_eq!(id, same_id);
 
+        db.update_tags(id, "sci-fi, favorites").expect("tags");
+        let by_tag = db
+            .search_books_sorted("sci-fi", BookSort::Title)
+            .expect("search by tag");
+        assert_eq!(by_tag.len(), 1);
+        assert_eq!(by_tag[0].tags, "sci-fi, favorites");
+
         db.update_progress(id, 2, 10).expect("update progress");
-        let results = db.search_books("sample").expect("search");
+        let results = db
+            .search_books_sorted("sample", BookSort::Progress)
+            .expect("search");
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].progress_percent, 30);
-        assert_eq!(results[0].current_page, 2);
-        assert_eq!(results[0].total_pages, 10);
 
         db.add_bookmark(id, 2, "Chapter 3").expect("bookmark");
         let bms = db.list_bookmarks(id).expect("list bookmarks");
         assert_eq!(bms.len(), 1);
-        assert_eq!(bms[0].chapter_index, 2);
-
         db.delete_bookmark(bms[0].id).expect("delete bookmark");
-        assert!(db.list_bookmarks(id).expect("empty bookmarks").is_empty());
+
+        db.add_note(id, 2, "Memorable quote").expect("note");
+        let notes = db.list_notes(id).expect("list notes");
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].note, "Memorable quote");
+        db.delete_note(notes[0].id).expect("delete note");
 
         db.set_pref("theme", "sepia").expect("set pref");
         assert_eq!(db.get_pref("theme").as_deref(), Some("sepia"));

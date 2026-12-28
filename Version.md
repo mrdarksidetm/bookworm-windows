@@ -97,3 +97,39 @@
   - Downloaded official `babluboy/bookworm` 256px vector logo SVG.
   - CI renders crisp multi-size `assets/bookworm.ico` (`16, 24, 32, 48, 64, 128, 256` px) + `assets/bookworm-64.png` via `resvg-py` + `Pillow`.
   - Embedded into `bookworm.exe` (`winresource`), runtime window/taskbar (`ViewportBuilder::with_icon`), Start Menu shortcut, and Add/Remove Programs (`ARPPRODUCTICON`).
+
+
+---
+### [CI Verification & Release: Bookworm Windows v0.5.0] - 2026-12-29 01:22:00 IST
+- **Status:** Completed & Published Live on Both Accounts (`v0.5.0`, Raw `.msi` Direct Download)
+- **Commit:** `41ae361`
+- **Workflow Runs:**
+  - `mrdarksidetm/bookworm-windows`: [Run #52372103550](https://github.com/mrdarksidetm/bookworm-windows/actions/runs/52372103550) (`success`, `2m 40s`)
+  - `junksidetm/bookworm-windows`: [Run #52372099542](https://github.com/junksidetm/bookworm-windows/actions/runs/52372099542) (`success`, `2m 26s`)
+- **Releases (exact tag title `v0.5.0`, raw `.msi` asset):**
+  - Main: [https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.5.0](https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.5.0)
+  - Backup: [https://github.com/junksidetm/bookworm-windows/releases/tag/v0.5.0](https://github.com/junksidetm/bookworm-windows/releases/tag/v0.5.0)
+- **Artifact:** `Bookworm-Windows-v0.5.0.msi` (`6,590,464` bytes / **6.29 MB**)
+- **SHA-256:** `b2088bb2003927a3518028115ff4b3d1fb265381424e7c65950a0a99b19af38b`
+- **Verified Fixes:** Eliminated 60×/sec `reg.exe` subprocess spawn in `render_status_bar()` (`OnceLock` + cached `has_error_log`), added software OpenGL detection (`glow::RENDERER`), and embedded official Bookworm Linux SVG logo as multi-size `bookworm.ico` (`16..256` px) + `bookworm-64.png`.
+
+
+---
+### [v0.6.0 - Full Bookworm Feature Parity Batch + Installer Artwork & File Associations] - 2026-12-29 01:33:00 IST
+- **Status:** Implemented & Pushing to Windows CI on Both Accounts
+- **Installer Visuals & File Associations (`scripts/make_icons.py`, `wix/Package.wxs`):**
+  - Added custom `WixUIBannerBmp` (`493×58`) and `WixUIDialogBmp` (`493×312`) BMP wizard artwork featuring the official Bookworm Linux logo.
+  - Added Windows `ProgId` + `Extension` file associations (`.epub`, `.pdf`, `.fb2`, `.cbz`, `.mobi`, `.prc`) with Bookworm icon and `"Open with Bookworm"` verb.
+- **New Formats & Readers:**
+  - `src/mobi_reader.rs`: Pure Rust MOBI/PRC reader (`mobi 0.8`).
+  - `src/cbr.rs`: Lazy CBR reader using system `7z.exe` / `unrar.exe` with automatic temp cleanup on `Drop`.
+  - `src/covers.rs`: Compact `<= 200px` PNG cover thumbnail extraction/caching for EPUB, PDF, and CBZ.
+- **Reader & Library Upgrades (`src/app.rs`, `src/db.rs`):**
+  - **Two-Page Spread (`2-Page`)** for EPUB/FB2/MOBI (two-column text), PDF, and CBZ/CBR (respects Manga RTL).
+  - **Search inside book (`Ctrl+F`)** with live match count & highlight + **Jump to Page** input for PDF/CBZ/CBR.
+  - **Notes / Annotations** sidebar tab (`annotations` table in SQLite) with add/delete & section jump.
+  - **Tags** per book (`books.tags` migration, editable modal, searchable from Library).
+  - **Sort menu** (`Recent`, `Title`, `Author`, `Progress`) persisted in SQLite.
+  - **Preferences panel** (Theme, Font size, Line spacing, Page width, Monospace toggle, Auto-update toggle).
+  - **`F11` Fullscreen** distraction-free mode.
+- **Still Deferred (honest scope):** Inline embedded images inside EPUB chapters and multi-language UI translations.
