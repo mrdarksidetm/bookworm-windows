@@ -27,7 +27,7 @@
                   Return="asyncNoWait" />
 
     <UI>
-      <Publish Dialog="ExitDlg"
+      <Publish Dialog="ExitDialog"
                Control="Finish"
                Event="DoAction"
                Value="LaunchApplication"
