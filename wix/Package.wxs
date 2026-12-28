@@ -64,32 +64,32 @@
         <File Id="BookwormExe" Source="$(var.ExePath)" KeyPath="yes" />
 
         <!-- Windows file associations (Open with Bookworm + Bookworm icon) -->
-        <ProgId Id="Bookworm.EPUB" Description="EPUB eBook" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.EPUB" Description="EPUB eBook" Icon="BookwormExe">
           <Extension Id="epub" ContentType="application/epub+zip">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="Bookworm.PDF" Description="PDF Document" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.PDF" Description="PDF Document" Icon="BookwormExe">
           <Extension Id="pdf" ContentType="application/pdf">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="Bookworm.FB2" Description="FictionBook eBook" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.FB2" Description="FictionBook eBook" Icon="BookwormExe">
           <Extension Id="fb2" ContentType="application/x-fictionbook+xml">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="Bookworm.CBZ" Description="CBZ Comic Archive" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.CBZ" Description="CBZ Comic Archive" Icon="BookwormExe">
           <Extension Id="cbz" ContentType="application/vnd.comicbook+zip">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="Bookworm.MOBI" Description="MOBI eBook" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.MOBI" Description="MOBI eBook" Icon="BookwormExe">
           <Extension Id="mobi" ContentType="application/x-mobipocket-ebook">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="Bookworm.PRC" Description="PRC eBook" Icon="BookwormIcon">
+        <ProgId Id="Bookworm.PRC" Description="PRC eBook" Icon="BookwormExe">
           <Extension Id="prc" ContentType="application/x-mobipocket-ebook">
             <Verb Id="open" Command="Open with Bookworm" TargetFile="BookwormExe" Argument="&quot;%1&quot;" />
           </Extension>
