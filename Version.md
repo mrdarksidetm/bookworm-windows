@@ -133,3 +133,27 @@
   - **Preferences panel** (Theme, Font size, Line spacing, Page width, Monospace toggle, Auto-update toggle).
   - **`F11` Fullscreen** distraction-free mode.
 - **Still Deferred (honest scope):** Inline embedded images inside EPUB chapters and multi-language UI translations.
+
+
+---
+### [CI Verification & Release: Bookworm Windows v0.6.0] - 2026-12-29 01:44:00 IST
+- **Status:** Completed & Published Live on Both Accounts (`v0.6.0`, Raw `.msi` Direct Download)
+- **Commit:** `348b304`
+- **Workflow Runs:**
+  - `mrdarksidetm/bookworm-windows`: [Run #52376010479](https://github.com/mrdarksidetm/bookworm-windows/actions/runs/52376010479) (`success`, `2m 32s`)
+  - `junksidetm/bookworm-windows`: [Run #52376006888](https://github.com/junksidetm/bookworm-windows/actions/runs/52376006888) (`success`)
+- **Releases (exact tag title `v0.6.0`, raw `.msi` asset):**
+  - Main: [https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.6.0](https://github.com/mrdarksidetm/bookworm-windows/releases/tag/v0.6.0)
+  - Backup: [https://github.com/junksidetm/bookworm-windows/releases/tag/v0.6.0](https://github.com/junksidetm/bookworm-windows/releases/tag/v0.6.0)
+- **Artifact:** `Bookworm-Windows-v0.6.0.msi` (`7,196,672` bytes / **6.86 MB**)
+- **SHA-256:** `5f68fec8e2d0eb3b5b840963e0ff89d6d031c7b741cd4269ca16f290629532a5`
+- **Verified Features:** Official Bookworm Linux icon on installer banner (`493×58`), welcome/finish dialog (`493×312`), `bookworm.exe`, taskbar, Start Menu, Add/Remove Programs & file types; ProgId associations (`.epub`, `.pdf`, `.fb2`, `.cbz`, `.mobi`, `.prc`); covers, MOBI/PRC, CBR (7-Zip/UnRAR), 2-page spread, `Ctrl+F` search, Jump to Page, Notes/Annotations, Tags, Sort menu, Preferences panel, `F11` fullscreen.
+
+
+---
+### [Planned Roadmap / Remaining Items] - 2026-12-29 01:52:00 IST
+- **Status:** Planned (Deferred from `v0.6.0` for future release)
+- **Remaining Upstream Parity Items:**
+  - **Inline embedded images inside EPUB chapters:** Render `<img>` elements from EPUB ZIP manifest lazily alongside `TextBlock` items inside the reading column.
+  - **Multi-language UI translations (i18n):** Externalize UI strings into lightweight localization tables (`en` default + optional community locales).
+  - **Optional polish:** Single-instance lock when double-clicking a second book from Explorer; custom folder watcher / recursive directory scan; in-app error log summary viewer.
